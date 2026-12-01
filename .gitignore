@@ -1,0 +1,27 @@
+# secrets
+.env
+.env*.local
+
+# dependencies
+node_modules/
+
+# next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# testing
+coverage/
+playwright-report/
+test-results/
+
+# misc
+.DS_Store
+*.log
+!work.log
+npm-debug.log*
+
+# env template is tracked
+!.env.example
+/playwright/.cache/

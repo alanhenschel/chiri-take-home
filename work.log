@@ -1,0 +1,131 @@
+# work.log — agent decisions and iterations
+
+## 2026-12-01
+
+### [orchestrator] Agent setup
+- Created in `.claude/agents/` per `docs/agents-request.md` (originally `agents.md` at the root):
+  - `arquiteto` (opus): architecture and plan in `docs/PLAN.md`; writes no production code.
+  - `frontend` (sonnet): Next.js/TypeScript implementation following the plan.
+  - `qa` (sonnet): Vitest + Playwright with OpenRouter mocked (saves the $5 budget).
+  - `review` (sonnet): reviews correctness, security, readability; reports only.
+- Decision: agents live in the repo (not global) so they ship with the submission.
+- Iteration: `subagent_type: arquiteto` failed ("Agent type 'arquiteto' not found") because new agents load only on session restart. Workaround: run `general-purpose` with `model: opus`, instructed to follow `.claude/agents/arquiteto.md`.
+
+### [arquiteto] Implementation plan
+- Dispatched to produce `docs/PLAN.md`.
+- Constraints given: Next.js App Router + TS, prebuilt editor (Tiptap), OpenRouter only via a server route handler, key in `.env.local`, no database/auth/Docker, 4–6 h target.
+- Status: running. Development blocked until the user validates the plan.
+
+### [orchestrator] Secrets
+- OpenRouter key moved from `context.md` to `.env.local` (`OPENROUTER_API_KEY`, chmod 600). `context.md` keeps a placeholder.
+- `.gitignore` created: ignores `.env*.local`, `node_modules/`, `.next/` and test artifacts. `*.log` is ignored with an explicit exception for `work.log`.
+- Pending: mask the key in the session `.jsonl` files before committing them, since it appears in the conversation history.
+
+### [orchestrator] Language
+- User decision: every project artifact (docs, code, comments, commits, README, work.log, agent definitions) must be in English.
+- Agent definitions and work.log translated. Running architect told to write `docs/PLAN.md` in English.
+
+### [arquiteto] Plan delivered
+- `docs/PLAN.md` written in English (374 lines); contains no API key. Model IDs and prices checked against OpenRouter `/api/v1/models`; package versions checked against npm.
+- Key decisions: suggestion cards rendered inline under the target block (word-level diff, per-block accept/reject, session bar with accept all / reject all / refine) instead of a split view; bubble menu + Cmd+K invocation, no slash menu; no streaming (structured JSON response); suggestions live in a ProseMirror plugin, are marked stale if the user edits the target, and accepting is a single undoable transaction; `POST /api/suggest` returns `{summary, edits[{blockId, op, markdown, reason}]}` validated with zod plus one retry; primary model `anthropic/claude-haiku-5.5`, fallback `openai/gpt-6-luna`, 1,500 output tokens max; 9 phases (0-8), about 5-6 h.
+- Mismatch to fix: the plan git-ignores `context.md` because it held the key, but the key was already moved to `.env.local`.
+- Status: waiting for the user to validate.
+
+### [orchestrator] Plan approved, development started
+- User approved `docs/PLAN.md`. The backend stays as the Next.js route handler `/api/suggest`, implemented by the `frontend` agent (no separate backend service or agent).
+- Plan adjustment: `context.md` is not git-ignored, because the key was already removed from it.
+- Time budget: about 2 h of machine time left, so phases are batched: frontend 0-2, review gate, frontend 3, review gate, frontend 4-5, then QA/review/delivery as time allows.
+- `git init` done (branch `main`); no commits yet.
+
+### [frontend] Phases 0-2 done
+- Phase 0: Next 16.4.6 + TS strict + Tailwind 4, Vitest/jsdom, Playwright config (chromium only), `.env.example`, merged `.gitignore`.
+- Phase 1: Tiptap 3 + `@tiptap/markdown` behind `src/lib/editor/markdown.ts`, `extractBlocks`, Editor|Markdown toggle, copy Markdown, 500 ms debounced localStorage autosave plus a `pagehide` flush (a reload within 500 ms first lost edits).
+- Phase 2: `src/lib/ai/{schema,prompt,parseResponse,openrouter,suggest}.ts` and `src/app/api/suggest/route.ts`.
+- Checks: lint clean, typecheck (`next typegen && tsc --noEmit`) pass, 36/36 unit tests, build pass, no `sk-or` in `.next/static`. One real call to `anthropic/claude-haiku-5.5`: HTTP 200, 835 in / 109 out tokens, $0.000138.
+- Deviations: dropped `temperature` (neither model lists it in `supported_parameters`, so `require_parameters: true` would break routing); no `maxLength`/`maxItems` in the JSON Schema sent to the model (limits enforced by zod and truncation instead); `@types/node ^22` to fit vitest 5.
+- Open: `next dev` generated `AGENTS.md`, which collides with `agents.md` on case-insensitive filesystems (macOS/Windows clones). Left for the user to decide.
+
+### [orchestrator] Parallel step
+- Review gate for phases 0-2 and frontend phase 3 dispatched in parallel to save time; phase 3 touches new editor files, so their scopes barely overlap. Review findings get fixed in the next frontend batch.
+
+### [review] Gate for phases 0-2: rejected (2 blocking)
+- BLOCKING (accepted): `suggest.ts` gives each attempt its own 30 s timeout, so a retry can exceed the route `maxDuration` with no 504. Fix: one shared deadline of about 28 s, and skip the retry if too little time is left.
+- BLOCKING (partly accepted): the route has no auth or rate limit. Decision: add a cheap same-origin check and document the risk in the README (a local take-home, the key has a $5 cap). No rate limiter, as speculative infrastructure for a local demo.
+- Accepted: duplicate `order` entries in `parseResponse.ts`; block ids restricted to `^b\d+$`; history wrapped in a delimiter, with case-insensitive escaping of `</block`; `content-length` checked before the body is read; the 499 response gets an empty body; the timer cleared in a `finally`.
+- Rejected: re-adding `temperature` (a deliberate deviation, since neither model supports it under `require_parameters`), and git-ignoring `context.md` (deviation approved by the user, since the key was removed).
+- To verify: `reasoning: { effort: "minimal" }` on the fallback model.
+- Tooling note: the local command-output filter (rtk) elided function bodies for the reviewer, so the phase 1 editor code was not reviewed. The final review must read files raw (`rtk bypass cat`).
+- Fixes queued for the next frontend batch, after phase 3 finishes.
+
+### [frontend] Review fixes for phases 0-2
+- One shared 28 s deadline across the first attempt and the retry; the retry is skipped with under 8 s left (returns 504); timer cleared in `try/finally`.
+- Same-origin check: an Origin header that does not match the host gets 403 `invalid_request` (the contract has no `forbidden` code).
+- `content-length` checked before reading the body (cap 800,000 bytes); a client abort returns an empty 499.
+- `order` deduped with a `Set`; block ids `^b\d+$`; history wrapped in `<history>`, with case-insensitive tag escaping.
+- `reasoning` kept: OpenRouter `/api/v1/models` lists it for both `anthropic/claude-haiku-5.5` and `openai/gpt-6-luna`.
+- Results: lint clean, 43/43 unit tests. Typecheck failed only in the in-progress phase 3 file `aiSuggestionsState.ts` (not touched by this agent).
+
+### [frontend] Phase 3 done (+ minimal real flow)
+- `aiSuggestionsState.ts` (pure reducer: session ids guard late responses, anchors mapped through transactions, stale detection with recovery on undo), `aiSuggestions.ts` (Tiptap/ProseMirror plugin, decorations only, never mutates the doc), `applySuggestion.ts` (one transaction per accept, `closeHistory` for per-accept undo, accept-all skips stale), `wordDiff.ts` (jsdiff).
+- UI: `SuggestionCard` built as vanilla DOM inside a widget decoration (no React portal, text nodes only, so no XSS path); a temporary `AiPanel` text field; a dev fixture button hidden in production.
+- Real `/api/suggest` flow wired (selected blocks are editable, the rest are context; abort controller; discard guard), but not called live, to save budget.
+- Orchestrator check on the combined tree: lint clean, typecheck pass, 65/65 unit tests.
+
+### [orchestrator] Next parallel step
+- Review gate for phase 3 (transaction correctness, races, XSS) runs in parallel with frontend phases 4-5 (bubble menu, Cmd+K composer, insert mode, refinement).
+
+### [review] Gate for phase 3 (+ phase 1 editor): approved with caveats
+- Must fix: (1) the target range collapses after an accepted replace, so a sibling `insert_after` on the same block wrongly goes stale; (2) the widget for a stale target can render inside a `<p>`, so it must be clamped to a top-level boundary; (3) the Markdown source mode replaces the whole doc per keystroke, so the AI session goes stale and undo history fills up.
+- Should fix: an empty `ready` session never closes; undo after accept leaves the card `accepted`; client-side duplicate-edit guard; an empty replace must not silently become a delete; sanitization test for `javascript:` links and raw HTML from AI Markdown; dev fixture gated to non-production; Cancel on a ready session drops cards with no confirm; `visibilitychange` flush for autosave.
+- Verified OK: `extractBlocks` positions, accept ordering, one undo step per accept, abort/late-response handling, no key leak, card rendering uses text nodes only.
+- Routing: the phase 3 core fixes (`aiSuggestionsState`, `aiSuggestions`, `applySuggestion`, `markdown`) go to a new frontend agent in parallel. The `DocumentWorkspace`/`useAiSession` items go to the running phases 4-5 agent, which owns those files.
+
+### [frontend] Phase 3 core fixes
+- Sibling `insert_after` survives an accepted replace/delete on the same block (assoc flipped for accepted ranges; insert staleness checks only for a valid top-level boundary).
+- `widgetPosition()` clamps card widgets to a top-level boundary.
+- Undo after accept: decided cards stay final (comment fixed, test added). Documented as a known limitation for the README rather than tracking `acceptedRange`.
+- Client-side dedupe of `(blockId, op)`. A replace/insert that parses to zero nodes is skipped, and its card is rejected (not left pending forever).
+- Security tests: `[x](javascript:alert(1))` becomes `href=""`, and `<img onerror>` is dropped. The existing pipeline is safe, so no extra sanitizer was added.
+- `refreshStaleness` rechecks only targets intersecting the transaction's changed ranges.
+- Results: lint clean, 75/75 unit tests. Typecheck errors exist only in `DocumentWorkspace.tsx`, which the phases 4-5 agent is mid-refactor on.
+
+### [frontend] Phases 4-5 done
+- Phase 4: selection bubble (Improve, Shorten, More formal, Fix grammar, Ask AI…), Cmd/Ctrl+K composer (a selection edits those blocks; an empty line inserts there; a "Whole document" chip capped at 8 edits), shimmer while loading, Cancel/Esc aborts, readable errors with Retry, discard guard, first-run hint "Select text or press ⌘K to ask AI". Esc/Cmd+Enter moved from window listeners to an editor keymap (`aiShortcuts.ts`) and composer `onKeyDown`. Dev fixture removed; E2E uses `page.route` mocks.
+- Phase 5: refine field and chips (Shorter, More formal, Add an example, Simpler); at most 3 turns of history; only pending cards are replaced; a failed refinement keeps the current cards. Pure request logic in `sessionRequest.ts`.
+- Forwarded review fixes applied: Markdown view clears the session and aborts in-flight requests, with source applied debounced at 300 ms; "No changes suggested" state; Esc on a ready session = reject all; autosave flush on `visibilitychange`.
+- One real `/api/suggest` call (Shorten on a paragraph) returned a valid card.
+- Concurrency note: this agent and the core-fix agent both edited `aiSuggestionsState.ts`. The orchestrator verified the merged result: the core-fix tests (sibling insert, `widgetPosition`, dedupe, javascript: link) are present, and lint, typecheck, 83/83 unit tests and 6 Playwright tests pass.
+- Known limits: the composer is a sticky bottom bar (not floating under the block); accepting an insert on an empty line leaves the empty paragraph; the discard guard uses `window.confirm`.
+
+### [orchestrator] Final parallel step
+- Phase 6 QA (E2E gaps), phase 7 final review (read-only), and phase 8 README + `scripts/export-sessions.sh` dispatched in parallel. They have disjoint write scopes: `tests/`, nothing, and `README.md`/`scripts/`.
+
+### [frontend] Phase 8: README and session export
+- `README.md` written (run steps, architecture, model and cost, decisions/trade-offs, known limitations, next steps, AI workflow).
+- `scripts/export-sessions.sh`: copies the main and subagent `.jsonl` files from `~/.claude/projects/<project-dir>/` into `ai-sessions/`, keeping relative paths; the project dir is derived from `pwd -P`. Masks `sk-or-v1-*` with sed and fails if any unmasked key remains. Tested into a scratch dir: 12 files exported, masked, check passed; the temp output was deleted.
+- The user must run the script as the very last step, so the final session is included.
+
+### [review] Final review (phase 7): approved with caveats, no blocking findings
+- Medium: a retry of a failed first request re-reads the current selection instead of the original targets; a refine can append a duplicate `insert_after` card next to an already decided one.
+- Low: `blocks`/`insertAfter` optional on `start`; `loadSavedMarkdown()` called every render; `crypto.randomUUID()` throws on non-secure contexts; no status guard on `refine`; in-flight fetch not aborted when the session closes; unneeded exports.
+- Verified: race handling, coherence of the merged refine code, no keymap overlap, no XSS path, secrets scan clean (no key outside `.env.local`), no dead code, 83/83 unit tests. An evaluator can use it without docs.
+- Decisions: fix both mediums and the cheap lows now. Skip renaming the `accepted` action to `accept` (churn across files and tests for naming only). Keep `@tiptap/extension-bubble-menu` (peer dependency of `@tiptap/react/menus`). `context.md` stays tracked (user-approved; the key was removed).
+
+### [frontend] Final review fixes
+- New `retry` reducer action: a retry replays the session's original `baseBlocks`, `insertAfter`, instruction and scope (going through `refine` would have recorded a bogus history turn).
+- Refine dedupe seeded with decided `(blockId, op)` keys; `start` requires `blocks`/`insertAfter`; saved Markdown read once; `newId()` fallback when `crypto.randomUUID` is missing; refine ignored while loading; in-flight fetch aborted when the session becomes null; unneeded exports dropped.
+- Results: typecheck clean, 85/85 unit tests. The only lint error is `tests/e2e/ai-review.spec.ts:27` (`no-explicit-any`), in the QA agent's in-progress file.
+
+### [qa] Phase 6: E2E coverage
+- New `tests/e2e/ai-review.spec.ts` (32 tests, `/api/suggest` mocked) covers: single and bulk accept/reject with undo, stale cards, the discard guard, refinement (only pending cards replaced, history capped at 3, failed or cancelled refinement keeps cards), 500/429/504/dropped connection/HTML/non-JSON/error envelope with Retry, empty edits, toggling to the Markdown view, and Cmd+K insert.
+- Bugs found: (1) BLOCKING: `newId()` in `useAiSession.ts` called itself (a replace of `crypto.randomUUID()` with `newId()` also hit its own body), so every AI request overflowed the stack and 34/38 E2E failed. (2) Minor: the "revision N" label was derived from the capped `turns.length`, so it stuck at 4.
+- Note: one flaky undo-after-accept test, stabilized by asserting editor focus before Cmd+Z.
+
+### [orchestrator] Final fixes and verification
+- Fixed `newId()` to return `crypto.randomUUID()`. Added a `revision` counter to the session (incremented on each resolved answer); the label uses it, and the `test.fail` became a normal test. Lint: one narrow, justified `no-explicit-any` disable in the E2E mock helper.
+- Final gates: lint clean, typecheck clean, 85/85 unit tests, 38/38 E2E (29 s), `npm run build` OK, no `sk-or` in `.next/static`, no key anywhere in the repo outside `.env.local`.
+- Lesson: parallel agents editing adjacent files caused one regression (the recursion) that unit tests missed and E2E caught. Keep E2E as the last gate after concurrent edits.
+- Remaining for the user: decide `AGENTS.md` vs `agents.md` (case collision on macOS/Windows), commit, run `scripts/export-sessions.sh` as the very last step, push.
+
+### [orchestrator] Filename collision resolved
+- User chose to move `agents.md` (the original agent request, in Portuguese) to `docs/agents-request.md`. The Next.js-generated `AGENTS.md` stays at the root, so it no longer collides with `agents.md` on case-insensitive filesystems.

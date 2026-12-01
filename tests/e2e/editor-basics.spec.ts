@@ -1,0 +1,26 @@
+import { test, expect } from "@playwright/test";
+test("typing, autosave, reload and markdown toggle", async ({ page }) => {
+  await page.goto("http://localhost:3000");
+  const ed = page.getByRole("textbox", { name: "Document" });
+  await expect(ed).toBeVisible();
+  await expect(page.locator(".ProseMirror h1")).toContainText("Welcome");
+  await ed.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("## Typed heading");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("- item one");
+  await expect(page.locator(".ProseMirror h2", { hasText: "Typed heading" })).toBeVisible();
+  await expect(page.locator(".ProseMirror ul li", { hasText: "item one" })).toBeVisible();
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".ProseMirror h2", { hasText: "Typed heading" })).toBeVisible();
+  await page.getByRole("tab", { name: "Markdown" }).click();
+  const ta = page.getByLabel("Markdown source");
+  await expect(ta).toHaveValue(/## Typed heading/);
+  await ta.fill("# From source\n\nhello **x**");
+  await page.getByRole("tab", { name: "Editor" }).click();
+  await expect(page.locator(".ProseMirror h1")).toHaveText("From source");
+  await page.reload();
+  await expect(page.locator(".ProseMirror h1")).toHaveText("From source");
+});
