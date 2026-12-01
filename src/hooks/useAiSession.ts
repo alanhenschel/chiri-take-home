@@ -98,7 +98,7 @@ export function useAiSession(editor: Editor | null) {
         blocks: plan.blocks,
         insertAfter: plan.insertAfter,
       });
-      const fail = (error: string) => dispatchAiAction(editor, { type: "failed", id, error });
+      const fail = (error: string) => dispatchAiAction(editor, { type: "failed", id, error, retryable: false });
 
       if (scope !== "insert" && plan.targets.length === 0) {
         fail("Place the cursor in a paragraph or select text first.");

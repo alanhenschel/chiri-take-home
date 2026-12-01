@@ -151,4 +151,14 @@ describe("refinement", () => {
     dispatchAiAction(editor, { type: "cancel" });
     expect(getAiSession(editor)).toBeNull();
   });
+
+  it("marks client-side validation failures as not retryable", () => {
+    const editor = makeEditor();
+    open(editor, [replace("b1", "v1")]);
+    dispatchAiAction(editor, { type: "failed", id: "t0", error: "local", retryable: false });
+    expect(session(editor).retryable).toBe(false);
+    dispatchAiAction(editor, { type: "retry", id: "t1" });
+    dispatchAiAction(editor, { type: "failed", id: "t1", error: "network" });
+    expect(session(editor).retryable).toBe(true);
+  });
 });

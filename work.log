@@ -129,3 +129,34 @@
 
 ### [orchestrator] Filename collision resolved
 - User chose to move `agents.md` (the original agent request, in Portuguese) to `docs/agents-request.md`. The Next.js-generated `AGENTS.md` stays at the root, so it no longer collides with `agents.md` on case-insensitive filesystems.
+
+### [orchestrator] Initial commit and last QA/review pass
+- Commit `2da1c4e` on `main` (64 files). The staged diff was scanned: no key; `.env.local` not staged.
+- User asked for one last QA and review pass before testing locally. Both dispatched in parallel, read-only on `src/`; their findings will be triaged before the user tests.
+
+### [review] Last submission-readiness pass: approved with caveats
+- "BLOCKING": `ai-sessions/` not committed, and `work.log` uncommitted. Both are expected: the export runs as the very last step, and `work.log` goes in the next commit.
+- Medium: Retry after a client-side validation failure (no target, document too long) replays an invalid request. Low: cancelling a refinement with no pending cards leaves a "0 pending" bar.
+- Docs/cleanup applied by the orchestrator: README lists `aiShortcuts.ts` and the export script, describes all review passes, and documents the missing-key behavior; PLAN.md records the `context.md` deviation; unused create-next-app SVGs removed from `public/`.
+- Verified OK: the `newId`, `retry`, abort-on-null and `revision` changes; README commands and model settings match the code; no key in the committed tree; `.env.local` untracked.
+- The two `src/` fixes wait until the QA agent finishes its run, so its E2E results aren't disturbed.
+
+### [orchestrator] Secret audit (requested by the user)
+- Searched for the exact key value, a 16-character fragment from its start and one from its end, and a base64 prefix of it (the key was read from `.env.local` without printing it), plus the regex `sk-or-v1-[0-9a-f]{20,}`.
+- Scope: every blob of every commit on all refs; all 85 git objects, including unreachable ones (64 blobs, 20 trees, 1 commit); `.git` metadata (commit messages, reflogs, config); the index; the working tree (excluding `.env.local` and `node_modules`); `.next/`; Playwright artifacts.
+- Result: zero matches everywhere. `.env.local` was never tracked (0 commits touch it) and is ignored by `.gitignore:3` (`.env*.local`). The only tracked env file is `.env.example`, with an empty value.
+- Remaining exposure outside the repo: the raw session `.jsonl` files in `~/.claude/projects/` contain the key. `scripts/export-sessions.sh` masks it and fails if any unmasked key remains; the exported `ai-sessions/` must be re-scanned before that commit.
+
+### [orchestrator] Key masked in the raw session history (requested by the user)
+- Scanned `~/.claude/` (all projects, sessions, subagent transcripts, tool results) and `/tmp/claude-1000/` for the exact key. The only hits were 3 occurrences in the main session file `72fecbcc-….jsonl`.
+- Masked in place with an equal-length replacement (`sk-or-v1-***MASKED***…`), written through mmap, so the file kept its inode and byte length. That matters because Claude Code is still appending to it; nothing else in the file changed.
+- Verified: 0 exact matches and 0 key fragments remain anywhere under `~/.claude/` or `/tmp/claude-1000/`, and every line of the `.jsonl` still parses as JSON. The key now exists only in `.env.local`.
+
+### [qa] Last pass: no bugs
+- Gates: lint and typecheck clean, 85/85 unit, E2E 38/38 on two consecutive runs (no flakes).
+- Exploratory Chromium run with a mocked API: first-run hint, bubble, card layout, refine, accept/undo, reload persistence and Cmd+K insert all fine; no console errors. Cosmetic: the bubble can cover the last letter of a heading right above the selection; an insert card leaves a visible blank line until accepted (documented).
+
+### [orchestrator] Last fixes before manual testing
+- Client-side validation failures (no target, document too long) are marked `retryable: false`, so the composer hides Retry for them; network and API errors stay retryable. Unit test added.
+- `cancel` keeps the session only while a pending or stale card remains; otherwise it closes it. Defensive: deciding the last card already closes the session, so this path is hard to reach. No dedicated test.
+- Gates: lint and typecheck clean, 86/86 unit, 38/38 E2E.

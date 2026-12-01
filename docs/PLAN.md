@@ -280,7 +280,7 @@ Each phase ends green on `npm run lint`, `npx tsc --noEmit` and `npm test`. "Rev
 
 **Phase 0 — Scaffold**
 - `create-next-app` (TS, App Router, Tailwind, ESLint, `src/`), Vitest + jsdom, Playwright, `.env.example`, scripts `test`, `test:e2e`.
-- Accept when: `npm run dev` serves the page. All three checks pass. `.gitignore` covers `.env*` (except `.env.example`) and `context.md`. `git grep -nE "sk-or-v1-[A-Za-z0-9]{8}"` returns nothing.
+- Accept when: `npm run dev` serves the page. All three checks pass. `.gitignore` covers `.env*` (except `.env.example`). (Deviation approved during the build: `context.md` stays tracked, because the key was moved out of it into `.env.local`.) `git grep -nE "sk-or-v1-[A-Za-z0-9]{8}"` returns nothing.
 
 **Phase 1 — Editor, Markdown, autosave**
 - `RichEditor` with StarterKit + Markdown, sample document, `Editor | Markdown` toggle, copy Markdown, autosave/restore.

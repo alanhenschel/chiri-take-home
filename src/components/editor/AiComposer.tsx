@@ -150,9 +150,11 @@ function SessionBar(props: Props & { session: AiSession }) {
         {session.status === "error" && (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-red-700">
             <span>{session.error}</span>
-            <button type="button" className={btn} onClick={onRetry}>
-              Retry
-            </button>
+            {session.retryable !== false && (
+              <button type="button" className={btn} onClick={onRetry}>
+                Retry
+              </button>
+            )}
             <button type="button" className={btn} onClick={onDismiss}>
               Dismiss (Esc)
             </button>

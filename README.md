@@ -50,6 +50,7 @@ src/lib/editor/
   aiSuggestionsState.ts           pure reducer for the AI session (stale detection, late-response guard)
   aiSuggestions.ts                Tiptap extension / ProseMirror plugin: decorations only
   applySuggestion.ts              transaction builders for accept / accept all
+  aiShortcuts.ts                  editor keymap for Esc / Cmd+Enter while reviewing
   sessionRequest.ts               builds requests, incl. refinement history (max 3 turns)
   wordDiff.ts                     word-level diff (jsdiff)
 src/components/                   DocumentWorkspace, Toolbar, MarkdownSource
@@ -57,6 +58,7 @@ src/components/editor/            RichEditor, SelectionBubble, AiComposer, Sugge
 src/hooks/                        useAiSession (network + session), useAutosave (localStorage)
 tests/unit, tests/e2e             Vitest and Playwright
 docs/PLAN.md                      the full design this was built from
+scripts/export-sessions.sh        exports the AI session files into ai-sessions/ with keys masked
 ```
 
 ### Model and cost
@@ -86,6 +88,7 @@ docs/PLAN.md                      the full design this was built from
 - In Markdown view, edits are applied to the editor debounced (300 ms), and entering that view clears any pending AI session.
 - Pending suggestions are not persisted across reloads. Only the document is (localStorage).
 - Desktop Chromium only for E2E. No mobile polish.
+- Without `OPENROUTER_API_KEY` in `.env.local`, AI requests fail with a generic error in the UI; the server logs that the key is missing.
 
 ## What I would do with more time
 
@@ -102,7 +105,7 @@ The whole project was built with Claude Code using a multi-agent workflow, orche
 
 - **arquiteto** (Opus) wrote `docs/PLAN.md` (architecture, API contract, phases, risks). I validated it before any code was written.
 - **frontend** (Sonnet) implemented the phases in order.
-- **review** (Sonnet) acted as a gate after phases 2 and 3 and as a final reviewer. It reports only. Its blocking findings went back to frontend (for example the shared request deadline, the same-origin check, and anchor handling for sibling inserts).
+- **review** (Sonnet) acted as a gate after phases 2 and 3, reviewed phases 4-5 and the whole diff, and did a last submission-readiness pass. It reports only. Its blocking findings went back to frontend (for example the shared request deadline, the same-origin check, and anchor handling for sibling inserts).
 - **qa** (Sonnet) wrote Vitest and Playwright tests with OpenRouter mocked, to save the budget.
 
 Where to look:

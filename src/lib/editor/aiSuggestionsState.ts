@@ -50,6 +50,8 @@ export type AiSession = {
   /** Instruction of an in-flight (or failed) refinement; `instruction`/`summary` keep describing the visible version. */
   refining?: string;
   error?: string;
+  /** False when the error came from client-side validation: resending the same request cannot succeed. */
+  retryable?: boolean;
 };
 
 export type AiAction =
@@ -68,7 +70,7 @@ export type AiAction =
   /** Aborts an in-flight request: keeps the visible suggestions of a refinement, otherwise closes the session. */
   | { type: "cancel" }
   | { type: "resolved"; id: string; summary: string; edits: AiEdit[] }
-  | { type: "failed"; id: string; error: string }
+  | { type: "failed"; id: string; error: string; retryable?: boolean }
   | { type: "accepted"; ids: string[] }
   | { type: "reject"; ids: string[] }
   | { type: "clear" };
@@ -124,7 +126,8 @@ function reduce(session: AiSessionState, action: AiAction): AiSessionState {
       return { ...session, id: action.id, status: "loading", error: undefined };
     case "cancel":
       if (!session) return session;
-      return session.suggestions.length > 0
+      // Keep the session only while there is still something to review.
+      return session.suggestions.some((s) => s.status === "pending" || s.status === "stale")
         ? { ...session, status: "ready", refining: undefined, error: undefined }
         : null;
     case "resolved": {
@@ -167,7 +170,7 @@ function reduce(session: AiSessionState, action: AiAction): AiSessionState {
     }
     case "failed":
       if (!session || session.id !== action.id) return session;
-      return { ...session, status: "error", error: action.error };
+      return { ...session, status: "error", error: action.error, retryable: action.retryable ?? true };
     case "accepted":
     case "reject": {
       if (!session) return session;
