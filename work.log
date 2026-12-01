@@ -168,3 +168,8 @@
 - Verification of `ai-sessions/`: 0 matches for the exact key and its fragments, 0 for the email, no other token patterns (GitHub, Anthropic, AWS, Slack), and every `.jsonl` line still parses.
 - Commit author email switched to the GitHub noreply address for this repo, and the local, unpushed commits were re-authored. Otherwise the commit metadata would expose the email the sessions now mask.
 - Known gap: everything this session writes after the export (the commit and push) is not in `ai-sessions/`.
+
+### [orchestrator] Session re-export after publishing
+- Repo published as public: https://github.com/alanhenschel/chiri-take-home (branch `main`).
+- User asked to include the rest of the session (the commit/push steps that happened after the first export). `scripts/export-sessions.sh` re-run with `MASK_STRINGS` set to the author email and its local part (`<name>@`, which appeared in grep commands), then the same checks: 0 key matches or fragments, 0 email matches, every `.jsonl` line parses.
+- Only the lines written after this final export (this commit and push) remain outside `ai-sessions/`; that is unavoidable, since a session cannot contain its own final push.
