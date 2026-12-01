@@ -160,3 +160,11 @@
 - Client-side validation failures (no target, document too long) are marked `retryable: false`, so the composer hides Retry for them; network and API errors stay retryable. Unit test added.
 - `cancel` keeps the session only while a pending or stale card remains; otherwise it closes it. Defensive: deciding the last card already closes the session, so this path is hard to reach. No dedicated test.
 - Gates: lint and typecheck clean, 86/86 unit, 38/38 E2E.
+
+### [orchestrator] Submission
+- User tested manually: all good.
+- Sessions: this project has a single Claude Code session (`72fecbcc-…`); its 14 subagent transcripts live inside that session's folder. User chose to ship the session plus its subagents (15 files) in `ai-sessions/`.
+- Privacy: the repo is public, so the user chose to mask their email in the sessions too. `scripts/export-sessions.sh` gained an optional `MASK_STRINGS` env (literal strings replaced with `***MASKED***`, then verified absent). Masking is still the only change: a file without those strings is byte-identical to its source after key masking.
+- Verification of `ai-sessions/`: 0 matches for the exact key and its fragments, 0 for the email, no other token patterns (GitHub, Anthropic, AWS, Slack), and every `.jsonl` line still parses.
+- Commit author email switched to the GitHub noreply address for this repo, and the local, unpushed commits were re-authored. Otherwise the commit metadata would expose the email the sessions now mask.
+- Known gap: everything this session writes after the export (the commit and push) is not in `ai-sessions/`.
